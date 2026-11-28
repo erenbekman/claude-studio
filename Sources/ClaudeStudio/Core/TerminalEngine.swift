@@ -297,7 +297,8 @@ final class TerminalEngine: NSObject, ObservableObject, LocalProcessTerminalView
                       initialPrompt: String? = nil, autoRun: Bool = false,
                       extraEnv: [String: String] = [:],
                       linkSettings: String? = nil,
-                      worktree: String? = nil) {
+                      worktree: String? = nil,
+                      setup: String? = nil) {
         guard !starting.contains(key) else { return }
         let v = view(for: key)
         if v.process?.running == true { return }
@@ -342,7 +343,13 @@ final class TerminalEngine: NSObject, ObservableObject, LocalProcessTerminalView
         } else {
             claudeCommand = "claude\(flags)"
         }
-        let inner = "cd \(Shell.quoted(directory)) && exec \(claudeCommand)"
+        var prelude = ""
+        if let setup = setup?.nilIfEmpty, directory != project.path {
+            prelude = "export CS_PROJECT_ROOT=\(Shell.quoted(project.path)); "
+                + "printf '\\033[2m$ %s\\033[0m\\n' \(Shell.quoted(setup)); "
+                + "{\n\(setup)\n} || printf '\\033[33mWorktree setup failed (exit %d).\\033[0m\\n' $?; "
+        }
+        let inner = "cd \(Shell.quoted(directory)) && \(prelude)exec \(claudeCommand)"
 
         var tags = ["@cs_project": project.shortID, "@cs_title": title,
                     "@cs_used": String(Int(Date().timeIntervalSince1970))]

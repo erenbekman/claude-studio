@@ -6,6 +6,7 @@ struct SessionBoard: View {
     @Environment(\.studioTheme) private var theme
     @State private var projectFilter: String?
     @State private var alphabetical = false
+    @State private var workersOnly = false
 
     private struct Column: Identifiable {
         var id: String { title }
@@ -30,7 +31,11 @@ struct SessionBoard: View {
     }
 
     private var visible: [SessionStates.Live] {
-        states.live.filter { projectFilter == nil || $0.projectPath == projectFilter }
+        let parents = Set(states.live.compactMap(\.parent))
+        return states.live.filter { live in
+            (projectFilter == nil || live.projectPath == projectFilter)
+                && (!workersOnly || live.parent != nil || parents.contains(live.key))
+        }
     }
 
     var body: some View {
@@ -77,6 +82,15 @@ struct SessionBoard: View {
             .pickerStyle(.segmented)
             .controlSize(.small)
             .fixedSize()
+
+            Toggle(isOn: $workersOnly) {
+                Label("Workers", systemImage: "person.2")
+                    .font(Theme.ui(11.5))
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Only orchestrating sessions and the workers they started")
+            .disabled(!states.live.contains { $0.parent != nil } && !workersOnly)
 
             Spacer()
 

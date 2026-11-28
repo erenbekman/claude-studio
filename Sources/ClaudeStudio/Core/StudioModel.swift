@@ -503,7 +503,7 @@ final class StudioModel: ObservableObject {
     @discardableResult
     func newSession(name: String? = nil, prompt: String? = nil, autoRun: Bool = false,
                     extraEnv: [String: String] = [:], worktree: String? = nil,
-                    focus: Bool = true) -> SessionRecord {
+                    setup: String? = nil, focus: Bool = true) -> SessionRecord {
         let title = name ?? nextSessionName()
         // No name asked for means Claude gets to choose one later; a name passed
         // in — a skill run, a slash command, a resumed report — is a decision
@@ -523,7 +523,7 @@ final class StudioModel: ObservableObject {
         engine.startSession(key: record.tabKey, session: record.tmux, project: project,
                             title: title, initialPrompt: prompt, autoRun: autoRun,
                             extraEnv: extraEnv, linkSettings: linkSettings,
-                            worktree: worktree)
+                            worktree: worktree, setup: setup)
         liveSessions.insert(record.tmux)
         return record
     }
@@ -539,8 +539,16 @@ final class StudioModel: ObservableObject {
                             body: failure, sound: Notify.alertSound)
                 return
             }
-            newSession(name: name, worktree: worktree)
+            newSession(name: name, worktree: worktree, setup: worktreeSetup)
         }
+    }
+
+    var worktreeSetup: String? { store.config.settings.worktreeSetup.nilIfEmpty }
+
+    func setWorktreeSetup(_ command: String) {
+        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != store.config.settings.worktreeSetup else { return }
+        store.mutate { $0.settings.worktreeSetup = trimmed }
     }
 
     private func nextSessionName() -> String {
@@ -924,7 +932,8 @@ final class StudioModel: ObservableObject {
             }
             let record = newSession(name: request.name, prompt: prompt, autoRun: true,
                                     extraEnv: ["CS_WORKER": "1", "CS_PARENT": request.parent],
-                                    worktree: worktree, focus: false)
+                                    worktree: worktree,
+                                    setup: worktree == nil ? nil : worktreeSetup, focus: false)
             Workers.update(request.id, in: project) {
                 $0.status = .running
                 $0.tmux = record.tmux
@@ -1573,6 +1582,11 @@ final class StudioModel: ObservableObject {
 
     func isWorktree(_ path: String) -> Bool {
         path.hasPrefix(project.path + "/.claude/worktrees/")
+    }
+
+    func worktreeTitle(_ path: String) -> String {
+        store.config.sessions.first { $0.worktreePath(in: project) == path }?.name
+            ?? (path as NSString).lastPathComponent
     }
 
     func removeWorktree(_ path: String) async -> String {

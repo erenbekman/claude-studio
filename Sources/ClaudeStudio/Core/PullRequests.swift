@@ -15,7 +15,7 @@ enum PullRequests {
         var total: Int
     }
 
-    private static let gh: String? = Shell.findExecutable(["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"])
+    static let gh: String? = Shell.findExecutable(["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"])
 
     static func status(at path: String) -> Status? {
         guard let gh else { return nil }

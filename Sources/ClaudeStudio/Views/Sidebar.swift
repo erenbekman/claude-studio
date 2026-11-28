@@ -1132,6 +1132,7 @@ private struct SessionOpener: View {
     let onDismiss: () -> Void
     @State private var name = ""
     @State private var inWorktree = false
+    @State private var setup = ""
     /// Focused as the popover appears. Without it the field looked ready to type
     /// into and was not: Enter went nowhere, and "+ , Enter" — the fastest way to
     /// start an unnamed session, and the one everybody reaches for — did nothing
@@ -1172,6 +1173,25 @@ private struct SessionOpener: View {
             .padding(.top, 4)
             .padding(.bottom, 6)
 
+            if inWorktree {
+                VStack(alignment: .leading, spacing: 3) {
+                    TextField("setup command (optional)", text: $setup)
+                        .textFieldStyle(.plain)
+                        .font(Theme.mono(11.5))
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(theme.field)
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(theme.separator)))
+                        .onSubmit(create)
+                    Text("Runs once in the new worktree before Claude starts, e.g. cp \"$CS_PROJECT_ROOT/.env\" . && npm install. Saved for this project.")
+                        .font(Theme.ui(10))
+                        .foregroundStyle(theme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, 30)
+                .padding(.trailing, 10)
+                .padding(.bottom, 8)
+            }
+
             Text("Leave the name empty and Claude names the session itself.")
                 .font(Theme.ui(10))
                 .foregroundStyle(theme.text3)
@@ -1191,6 +1211,7 @@ private struct SessionOpener: View {
         }
         .frame(width: 340)
         .onAppear {
+            setup = model.worktreeSetup ?? ""
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = true }
         }
     }
@@ -1254,6 +1275,7 @@ private struct SessionOpener: View {
 
     private func create() {
         if inWorktree {
+            model.setWorktreeSetup(setup)
             model.newWorktreeSession(name: name.nilIfEmpty, worktree: worktreeName)
         } else {
             model.newSession(name: name.nilIfEmpty)

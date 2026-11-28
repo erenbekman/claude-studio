@@ -60,6 +60,62 @@ enum WorktreeChanges {
         return .applied(files: files)
     }
 
+    struct PullRequest {
+        var url: URL?
+        var message: String
+    }
+
+    static func openPullRequest(from worktree: String, into checkout: String,
+                                title: String, body: String) -> PullRequest {
+        guard let git = GitChanges.git else { return PullRequest(message: "git was not found.") }
+        guard let gh = PullRequests.gh else {
+            return PullRequest(message: "GitHub CLI (gh) was not found. Install it with: brew install gh")
+        }
+        let env = ["PATH": Shell.userPath, "GH_PROMPT_DISABLED": "1", "GIT_TERMINAL_PROMPT": "0",
+                   "NO_COLOR": "1"]
+        func step(_ dir: String, _ args: [String]) -> (status: Int32, output: String) {
+            let r = Shell.run(git, ["-C", dir] + args, env: env)
+            return (r.status, r.output.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        func failed(_ step: String, _ output: String) -> PullRequest {
+            PullRequest(message: "\(step) failed:\n\(output)")
+        }
+
+        let branch = step(worktree, ["rev-parse", "--abbrev-ref", "HEAD"]).output
+        let base = step(checkout, ["rev-parse", "--abbrev-ref", "HEAD"]).output
+        guard !branch.isEmpty, branch != "HEAD" else { return PullRequest(message: "The worktree is not on a branch.") }
+        guard !base.isEmpty, base != "HEAD", base != branch else {
+            return PullRequest(message: "The checkout is not on a branch to open the pull request against.")
+        }
+        guard step(checkout, ["fetch", "origin", base]).status == 0 else {
+            return PullRequest(message: "\(base) is not on origin yet. Push it first; the pull request is opened against it.")
+        }
+
+        if !step(worktree, ["status", "--porcelain"]).output.isEmpty {
+            let added = step(worktree, ["add", "-A"])
+            guard added.status == 0 else { return failed("git add", added.output) }
+            let committed = step(worktree, ["commit", "-m", title])
+            guard committed.status == 0 else { return failed("git commit", committed.output) }
+        }
+        let ahead = Int(step(worktree, ["rev-list", "--count", "origin/\(base)..HEAD"]).output) ?? 0
+        guard ahead > 0 else { return PullRequest(message: "The worktree has nothing that \(base) does not already have.") }
+
+        let pushed = step(worktree, ["push", "-u", "origin", branch])
+        guard pushed.status == 0 else { return failed("git push", pushed.output) }
+
+        let existing = Shell.run(gh, ["pr", "view", branch, "--json", "url", "-q", ".url"], cwd: worktree, env: env)
+        if existing.status == 0, let url = URL(string: existing.output.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            return PullRequest(url: url, message: "Pushed to the existing pull request: \(url.absoluteString)")
+        }
+        let created = Shell.run(gh, ["pr", "create", "--base", base, "--head", branch,
+                                     "--title", title, "--body", body],
+                                cwd: worktree, env: env)
+        let output = created.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard created.status == 0 else { return failed("gh pr create", output) }
+        let link = output.split(whereSeparator: \.isNewline).last.flatMap { URL(string: String($0)) }
+        return PullRequest(url: link, message: "Opened a pull request against \(base): \(link?.absoluteString ?? output)")
+    }
+
     static func create(_ name: String, in checkout: String) -> String? {
         guard let git = GitChanges.git else { return "git was not found." }
         let path = checkout + "/.claude/worktrees/" + name

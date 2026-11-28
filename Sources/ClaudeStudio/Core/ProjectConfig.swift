@@ -93,6 +93,7 @@ struct ProjectSettings: Codable, Equatable {
     var accentHex: String = ""
     /// Wash the sidebar, top bar and status bar with the accent.
     var tintChrome: Bool = true
+    var worktreeSetup: String = ""
 
     init() {}
 
@@ -114,6 +115,7 @@ struct ProjectSettings: Codable, Equatable {
         themeID      = value(.themeID, ThemePreset.claude.id)
         accentHex    = value(.accentHex, "")
         tintChrome   = value(.tintChrome, true)
+        worktreeSetup = value(.worktreeSetup, "")
     }
 
     /// The resolved appearance this project is shown with.

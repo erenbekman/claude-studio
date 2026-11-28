@@ -18,6 +18,10 @@ struct ChangesSheet: View {
     @State private var applied = false
     @State private var worktreeGone = false
     @State private var confirmingRemove = false
+    @State private var composingPR = false
+    @State private var prTitle = ""
+    @State private var prBody = ""
+    @State private var prURL: URL?
 
     struct Comment: Identifiable, Equatable {
         let id = UUID()
@@ -30,6 +34,16 @@ struct ChangesSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let prURL {
+                Link(destination: prURL) {
+                    Label(prURL.absoluteString, systemImage: "arrow.up.right.square")
+                        .font(Theme.ui(11.5))
+                        .foregroundStyle(theme.accent)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+            }
             if let worktreeNote {
                 Text(worktreeNote)
                     .font(Theme.ui(11.5))
@@ -95,6 +109,12 @@ struct ChangesSheet: View {
             if model.isWorktree(path), !worktreeGone {
                 SmallButton(title: "Apply to checkout", icon: "arrow.down.doc", action: applyToCheckout)
                     .disabled(busy || applied || files.isEmpty)
+                SmallButton(title: "Open pull request", icon: "arrow.triangle.pull") {
+                    if prTitle.isEmpty { prTitle = model.worktreeTitle(path) }
+                    composingPR = true
+                }
+                .disabled(busy)
+                .popover(isPresented: $composingPR, arrowEdge: .bottom) { pullRequestForm }
                 SmallButton(title: "Remove worktree", icon: "trash") { confirmingRemove = true }
                     .disabled(busy)
             }
@@ -343,6 +363,55 @@ struct ChangesSheet: View {
             worktreeNote = outcome.message
             if case .failed = outcome {} else if outcome != .nothing { applied = true }
             busy = false
+        }
+    }
+
+    private var pullRequestForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Pull request", icon: "arrow.triangle.pull")
+            TextField("Title", text: $prTitle)
+                .textFieldStyle(.plain)
+                .font(Theme.ui(12.5))
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(theme.field))
+            TextEditor(text: $prBody)
+                .font(Theme.ui(12))
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .frame(height: 110)
+                .background(RoundedRectangle(cornerRadius: 6).fill(theme.field))
+            Text("Commits everything uncommitted in this worktree with the title as its message, pushes the branch and opens the pull request against the branch the checkout is on.")
+                .font(Theme.ui(10.5))
+                .foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                SmallButton(title: "Cancel") { composingPR = false }
+                SmallButton(title: "Commit, push and open", prominent: true, action: openPullRequest)
+                    .disabled(prTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(14)
+        .frame(width: 420)
+    }
+
+    private func openPullRequest() {
+        let path = path
+        let root = model.project.path
+        let title = prTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = prBody
+        composingPR = false
+        busy = true
+        worktreeNote = "Committing, pushing and opening the pull request…"
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                WorktreeChanges.openPullRequest(from: path, into: root, title: title, body: body)
+            }.value
+            worktreeNote = result.message
+            prURL = result.url
+            busy = false
+            load()
+            model.refreshSessionHeader()
         }
     }
 

@@ -78,7 +78,8 @@ Sources/ClaudeStudio/
 └── Views/                 # Windows, RootView, WelcomeView, StudioView, Sidebar, Detail,
                            # Sheets, SettingsWindow, CommandPalette, Markdown, TerminalHost,
                            # ChangesSheet, ConversationsSheet, ProjectSwitcher, FindSheet,
-                           # SessionBoard (⌘B: every project's sessions by state, above the tabs),
+                           # SessionBoard (⌘B: every project's sessions by state, above the tabs;
+                           #   "Workers" narrows it to orchestrators and their workers),
                            # Island (the panel above every app, owned by no window),
                            # Mascot (the app icon's mosaic, animated, on the welcome screen)
 
@@ -261,6 +262,15 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   app before the session starts, like every worktree session (see Worktree
   sessions). HEAD is the last commit, so uncommitted edits in the checkout do not
   reach the worker.
+  The other way home is **Open pull request** in the same sheet
+  (`WorktreeChanges.openPullRequest`): `add -A` + `commit` with the title as the
+  message (only when something is uncommitted), `push -u origin <branch>`, then
+  `gh pr create --base <the checkout's branch>`. The base is fetched first and must
+  exist on origin — a PR against a branch GitHub has never seen cannot be opened.
+  An existing PR for the branch is reused instead of failing. The commands get
+  `Shell.userPath`: git hooks and the `gh` credential helper need the user's PATH,
+  which a GUI process does not have. This is a commit made on a button press in
+  the WORKTREE, never in the user's checkout.
 - **Reading what is running**: `project_runtime` and `read_output` answer for THIS
   project as well as the linked ones — deliberately asymmetric with `read_file`, which
   stays link-only because a session already has Read and Grep over its own tree. It has
@@ -376,6 +386,13 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   transcript under the worktree's path — resuming from the project root finds
   nothing. `StudioModel.workPath(for:)` is what the header, Changes and the PR badge
   read, so a worktree session shows ITS diff and ITS pull request.
+  A fresh worktree has no `.env`, no `node_modules`, nothing gitignored, so the
+  project's `worktreeSetup` (`.cs/settings.json`, the field under the checkbox) runs
+  ONCE, in the session's own terminal before `exec claude`, with `CS_PROJECT_ROOT`
+  pointing at the checkout — visible, because `npm install` is minutes of output
+  nobody should wonder about. Only the two paths that just created the folder pass
+  it (`newWorktreeSession`, `launchWorker`); a reopen never reruns it. A failing
+  setup prints its exit code and Claude starts anyway.
 - **Session header extras**: the PR badge is `gh pr view` in the work path, at most
   once a minute (nil without `gh`, a remote or a PR). Tasks are the last `TodoWrite`
   in the transcript; without one, the last `ExitPlanMode` plan. Context is shown
