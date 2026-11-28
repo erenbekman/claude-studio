@@ -51,6 +51,7 @@ final class SessionStates: ObservableObject {
         /// What it is doing this second, while it is working.
         var activity: String?
         var at: Date
+        var parent: String? = nil
 
         var id: String { key }
         /// The one line worth showing under the name.
@@ -288,7 +289,8 @@ final class SessionStates: ObservableObject {
                              options: resolved.isQuestion ? (screen?.options ?? []) : [],
                              detail: screen?.lastLine,
                              activity: screen?.activity,
-                             at: Date(timeIntervalSince1970: state.ts ?? 0)))
+                             at: Date(timeIntervalSince1970: state.ts ?? 0),
+                             parent: state.parent?.nilIfEmpty))
         }
 
         // Announce on the TRANSITION into needing you, once, named by the state

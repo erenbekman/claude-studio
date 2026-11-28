@@ -138,10 +138,26 @@ struct SessionBoard: View {
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text(live.project)
-                        .font(Theme.mono(10.5))
-                        .foregroundStyle(theme.text3)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(live.project)
+                            .font(Theme.mono(10.5))
+                            .foregroundStyle(theme.text3)
+                            .lineLimit(1)
+                        if let parent = live.parent {
+                            Label(states.live.first { $0.key == parent }?.name ?? "worker",
+                                  systemImage: "arrow.turn.down.right")
+                                .font(Theme.ui(10.5))
+                                .foregroundStyle(theme.accent)
+                                .lineLimit(1)
+                        }
+                        let workers = states.live.filter { $0.parent == live.key }
+                        if !workers.isEmpty {
+                            Label(workerSummary(workers), systemImage: "person.2")
+                                .font(Theme.ui(10.5))
+                                .foregroundStyle(theme.accent)
+                                .lineLimit(1)
+                        }
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
@@ -155,5 +171,16 @@ struct SessionBoard: View {
         }
         .buttonStyle(.plain)
         .help(live.question ?? "Open \(live.name) in \(live.project)")
+    }
+
+    private func workerSummary(_ workers: [SessionStates.Live]) -> String {
+        let working = workers.filter { $0.attention == .working }.count
+        let needs = workers.filter { $0.attention == .waiting }.count
+        let finished = workers.filter { $0.attention == .done }.count
+        var parts = ["\(workers.count) workers"]
+        if needs > 0 { parts.append("\(needs) needs you") }
+        if working > 0 { parts.append("\(working) working") }
+        if finished > 0 { parts.append("\(finished) finished") }
+        return parts.joined(separator: " · ")
     }
 }

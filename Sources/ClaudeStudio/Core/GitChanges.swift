@@ -59,7 +59,7 @@ enum GitChanges {
         return out
     }
 
-    private static let git: String? = Shell.findExecutable(["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"])
+    static let git: String? = Shell.findExecutable(["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"])
     private static let untrackedLineLimit = 400
     private static let untrackedByteLimit = 2 * 1024 * 1024
     private static let summaryLineCountLimit = 200

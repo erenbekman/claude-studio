@@ -95,7 +95,10 @@ enum ProjectBridge {
         let installed = (try? String(contentsOf: stamp, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let exists = FileManager.default.isExecutableFile(atPath: destination.path)
-        if exists, installed == version { return destination }
+        if exists, installed == version,
+           FileManager.default.contentsEqual(atPath: source.path, andPath: destination.path) {
+            return destination
+        }
 
         Paths.ensure(Paths.binDir)
         try? FileManager.default.removeItem(at: destination)

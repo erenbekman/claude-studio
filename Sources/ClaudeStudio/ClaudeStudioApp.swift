@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HookBridge.installIfNeeded()
             Tmux.ensureConfig()
             _ = Shell.userPath
+            TmuxServer.ensureRunning()
             await MainActor.run { ProjectBridge.install() }
             // An update replaces the bundle, and the phone bridge runs from a copy
             // of it. Without this the launchd agent keeps serving the version that

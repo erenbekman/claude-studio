@@ -1253,7 +1253,11 @@ private struct SessionOpener: View {
     }
 
     private func create() {
-        model.newSession(name: name.nilIfEmpty, worktree: inWorktree ? worktreeName : nil)
+        if inWorktree {
+            model.newWorktreeSession(name: name.nilIfEmpty, worktree: worktreeName)
+        } else {
+            model.newSession(name: name.nilIfEmpty)
+        }
         onDismiss()
     }
 

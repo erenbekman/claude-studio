@@ -78,7 +78,7 @@ link needs reopening; the session header says so and offers the one click.
 The MCP section lists every server Claude Code will load for this project, read
 straight from the three places Claude keeps them — `~/.claude.json` (global), the
 project's `.mcp.json` (shared with the team) and the project's local entry (private
-to this machine) — with a badge saying which. Adding and removing goes through
+to this machine) — with a badge saying which. Adding and removing go through
 `claude mcp add|remove`, so Claude's own validation and scope rules stay in charge.
 "Check connections" runs `claude mcp list` and marks each server connected, needing
 authentication or failed; HTTP servers can be signed in to from the list.

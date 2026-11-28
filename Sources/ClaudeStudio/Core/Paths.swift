@@ -166,6 +166,10 @@ enum Paths {
         csDir(project).appendingPathComponent("control.json")
     }
 
+    static func workerRequests(_ project: Project) -> URL {
+        csDir(project).appendingPathComponent("workers.json")
+    }
+
     static func runState(_ project: Project, skill: String) -> URL {
         runsDir(project, skill: skill).appendingPathComponent(".state.json")
     }

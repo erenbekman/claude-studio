@@ -210,6 +210,8 @@ let server = MCPServer(
     the wrong configuration and no record. Reading one to ANSWER a question about it is \
     fine. Do not expect `/command` to resolve either — those belong to that project's \
     own sessions.
+
+    \(orchestrationBriefing())
     """,
     tools: [
         // MARK: linked_projects
@@ -789,7 +791,7 @@ let server = MCPServer(
             let matches = reader.search(pattern, limit: arguments.int("limit") ?? 100)
             return matches.nilIfEmpty ?? "No matches for \(pattern) in \(reader.name)."
         },
-    ]
+    ] + workerTools()
 )
 
 server.log("serving \(owner.name) (\(owner.path)), \(links().count) link(s)")

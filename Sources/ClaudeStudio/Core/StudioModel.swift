@@ -291,6 +291,7 @@ final class StudioModel: ObservableObject {
                 self.refreshSkillRequests()
                 // …and asks for a service to be started or stopped the same way.
                 self.refreshControlRequests()
+                self.refreshWorkerRequests()
             }
         }
         engine.refreshExternalStatuses(store.config.services)
@@ -501,7 +502,8 @@ final class StudioModel: ObservableObject {
 
     @discardableResult
     func newSession(name: String? = nil, prompt: String? = nil, autoRun: Bool = false,
-                    extraEnv: [String: String] = [:], worktree: String? = nil) -> SessionRecord {
+                    extraEnv: [String: String] = [:], worktree: String? = nil,
+                    focus: Bool = true) -> SessionRecord {
         let title = name ?? nextSessionName()
         // No name asked for means Claude gets to choose one later; a name passed
         // in — a skill run, a slash command, a resumed report — is a decision
@@ -510,7 +512,12 @@ final class StudioModel: ObservableObject {
                                         autoNamed: name == nil)
         record.worktree = worktree
         store.addSession(record)
-        open(StudioTab(kind: .session, ref: record.tmux, title: title))
+        let tab = StudioTab(kind: .session, ref: record.tmux, title: title)
+        if focus {
+            open(tab)
+        } else if !tabs.contains(where: { $0.id == tab.id }) {
+            tabs.append(tab)
+        }
         let (grants, linkSettings) = linkAccess()
         sessionGrants[record.tabKey] = Set(grants)
         engine.startSession(key: record.tabKey, session: record.tmux, project: project,
@@ -519,6 +526,21 @@ final class StudioModel: ObservableObject {
                             worktree: worktree)
         liveSessions.insert(record.tmux)
         return record
+    }
+
+    func newWorktreeSession(name: String? = nil, worktree: String) {
+        let root = project.path
+        let projectName = project.name
+        Task {
+            if let failure = await Task.detached(priority: .userInitiated, operation: {
+                WorktreeChanges.create(worktree, in: root)
+            }).value {
+                Notify.post(title: "Worktree not created", subtitle: projectName,
+                            body: failure, sound: Notify.alertSound)
+                return
+            }
+            newSession(name: name, worktree: worktree)
+        }
     }
 
     private func nextSessionName() -> String {
@@ -836,6 +858,120 @@ final class StudioModel: ObservableObject {
             return
         }
         pendingRequest = next
+    }
+
+    private var vanishedWorkers: Set<String> = []
+    private var launchingWorkers: Set<String> = []
+
+    func refreshWorkerRequests() {
+        let all = Workers.read(project)
+        markEndedWorkers(all)
+        let pending = all
+            .filter { $0.status == .pending }
+            .sorted { $0.requestedAt < $1.requestedAt }
+        let started = all.filter { $0.action == .start && $0.tmux != nil }
+        let workerTabs = Set(started.compactMap { $0.tmux.map { "session:\($0)" } })
+        var open: [String: Int] = [:]
+        for worker in started where worker.status == .running && liveSessions.contains(worker.tmux ?? "") {
+            open[worker.parent, default: 0] += 1
+        }
+        for request in pending where launchingWorkers.contains(request.id) {
+            open[request.parent, default: 0] += 1
+        }
+        for request in pending where !launchingWorkers.contains(request.id) {
+            switch request.action {
+            case .stop:
+                stopWorker(request, started: started)
+            case .start:
+                guard request.parent.hasPrefix("session:"),
+                      liveSessions.contains(String(request.parent.dropFirst("session:".count))) else {
+                    refuseWorker(request, "Only an open Claude Studio session can start workers.")
+                    continue
+                }
+                if workerTabs.contains(request.parent) {
+                    refuseWorker(request, "A worker cannot start workers of its own.")
+                    continue
+                }
+                let peak = PlanUsage.shared.peak
+                if peak >= 90 {
+                    refuseWorker(request, "Plan usage is at \(peak)%. Not starting more sessions; "
+                                 + "do the work in this session or wait for the limit to reset.")
+                    continue
+                }
+                let count = open[request.parent, default: 0]
+                if count >= 3 {
+                    refuseWorker(request, "This session already has \(count) workers open.")
+                    continue
+                }
+                launchWorker(request)
+                open[request.parent] = count + 1
+            }
+        }
+    }
+
+    private func launchWorker(_ request: WorkerRequest) {
+        guard launchingWorkers.insert(request.id).inserted else { return }
+        let worktree = request.worktree
+            ? "worker-\(Workers.slug(request.name))-\(UUID().uuidString.prefix(4).lowercased())"
+            : nil
+        let starter = request.parentName.nilIfEmpty.map { "“\($0)”" } ?? "another session"
+        let prompt = request.task + "\n\n(You are a worker started by the Claude Studio session "
+            + "\(starter). When you are done, end with a short summary of what you changed and where.)"
+        let root = project.path
+        Task {
+            defer { launchingWorkers.remove(request.id) }
+            if let worktree,
+               let failure = await Task.detached(priority: .userInitiated, operation: {
+                   WorktreeChanges.create(worktree, in: root)
+               }).value {
+                refuseWorker(request, failure)
+                return
+            }
+            let record = newSession(name: request.name, prompt: prompt, autoRun: true,
+                                    extraEnv: ["CS_WORKER": "1", "CS_PARENT": request.parent],
+                                    worktree: worktree, focus: false)
+            Workers.update(request.id, in: project) {
+                $0.status = .running
+                $0.tmux = record.tmux
+                $0.worktreePath = record.worktreePath(in: self.project)
+                $0.since = Date().timeIntervalSince1970
+            }
+        }
+    }
+
+    private func markEndedWorkers(_ all: [WorkerRequest]) {
+        guard !liveSessions.isEmpty else { return }
+        let now = Date().timeIntervalSince1970
+        var vanished: Set<String> = []
+        for worker in all where worker.action == .start && worker.status == .running {
+            guard let tmux = worker.tmux, !liveSessions.contains(tmux),
+                  now - (worker.since ?? 0) > 60 else { continue }
+            if vanishedWorkers.contains(worker.id) {
+                Workers.update(worker.id, in: project) { $0.status = .ended }
+            } else {
+                vanished.insert(worker.id)
+            }
+        }
+        vanishedWorkers = vanished
+    }
+
+    private func refuseWorker(_ request: WorkerRequest, _ reason: String) {
+        Workers.update(request.id, in: project) {
+            $0.status = .failed
+            $0.note = reason
+        }
+    }
+
+    private func stopWorker(_ request: WorkerRequest, started: [WorkerRequest]) {
+        guard let worker = started.first(where: {
+            $0.tmux == request.target && $0.parent == request.parent && $0.status == .running
+        }), let tmux = worker.tmux else {
+            refuseWorker(request, "That session is not a running worker of this session.")
+            return
+        }
+        if let record = store.session(tmux: tmux) { closeSession(record) }
+        Workers.update(request.id, in: project) { $0.status = .done }
+        Workers.update(worker.id, in: project) { $0.status = .stopped }
     }
 
     /// Carries out the service start/stop a session asked for through the bridge.
@@ -1427,6 +1563,21 @@ final class StudioModel: ObservableObject {
               FileManager.default.fileExists(atPath: path)
         else { return project.path }
         return path
+    }
+
+    func isWorktree(_ path: String) -> Bool {
+        path.hasPrefix(project.path + "/.claude/worktrees/")
+    }
+
+    func removeWorktree(_ path: String) async -> String {
+        for record in store.config.sessions where record.worktreePath(in: project) == path && isOpen(record) {
+            closeSession(record)
+        }
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        let root = project.path
+        return await Task.detached(priority: .userInitiated) {
+            WorktreeChanges.remove(path, in: root)
+        }.value
     }
 
     func refreshSessionHeader() {

@@ -49,6 +49,7 @@ Sources/ClaudeStudio/
 │   ├── Paths.swift            # ~/Library/.../Claude Studio  +  <project>/.cs
 │   ├── Shell.swift            # PATH snapshot, process helpers, port probes
 │   ├── Tmux.swift             # session persistence
+│   ├── TmuxServer.swift       # the LaunchAgent that owns the tmux server
 │   ├── TerminalEngine.swift   # SwiftTerm view cache, spawning, service status, attention
 │   ├── ProjectConfig.swift    # .cs/*.json + launchd sync
 │   ├── Skills.swift           # .claude/skills scanner + frontmatter + directory watcher
@@ -57,6 +58,8 @@ Sources/ClaudeStudio/
 │   ├── ProjectLinks.swift     # links to other projects + bridge install/registration
 │   ├── LinkAccess.swift       # writable links → permissions.additionalDirectories
 │   ├── LinkedRuns.swift       # the queue + confirmation behind running a linked skill
+│   ├── Workers.swift          # the queue behind worker sessions (orchestration)
+│   ├── WorktreeChanges.swift  # a worktree's changes → the checkout, and removing it
 │   ├── Usage.swift            # hook event spool → usage records + live state
 │   ├── Runs.swift             # run reports (the reports are the state)
 │   ├── Scheduler.swift        # runner script + launchd plist
@@ -101,6 +104,21 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
 - **tmux**: always the fixed socket `-S /tmp/claude-studio-<uid>.sock`; never `-L`
   (the GUI and a login shell see different `TMUX_TMPDIR`). `mouse off` is required in
   the config or text selection breaks.
+- **The tmux server belongs to a LaunchAgent, not to the app** (`TmuxServer`,
+  `com.claudestudio.tmux`). A server started by the app's first `new-session` lives
+  in the app's launchd coalition (`application.com.claudestudio.app.…`, see
+  `launchctl print pid/<server>`) no matter how it daemonizes, and macOS tears the
+  coalition down on quit: every ⌘Q and every update killed every session, the
+  "persistent" ones included. The agent runs `tmux -D` (foreground, which also turns
+  `exit-empty` off) through `/bin/zsh -l -i -c`, because sessions inherit the
+  SERVER's environment — a bare launchd PATH would leave `claude` unfindable.
+  `KeepAlive` brings it back after a `kill-server`. Never `bootout` it from the app:
+  that kills the server and every session with it; a changed plist waits for the
+  next load. `attachCommand` waits up to 3 s for the server to answer before
+  `new-session`, or a terminal opened at launch would start its own server inside
+  the app again. While an in-app server is still alive (the first launch after
+  this shipped) the agent's `tmux -D` finds it, exits, and retries every 10 s until
+  that server is gone.
 - **`Project.shortID`**: never `hashValue` — Swift seeds it per process, which would
   orphan every tmux session and launchd job on the next launch. FNV-1a is used.
 - **Spawning**: always `/bin/zsh -l -i -c`; `-i` is mandatory (PATH lives in
@@ -200,6 +218,41 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   buys is the app's bookkeeping. No tab is opened, because stealing the active tab for
   a restart nobody watched for is worse than the output being one `read_output` away.
   With no window open the request simply stays `pending` and the tool says so.
+- **Worker sessions (orchestration)**: `start_worker` and friends let one session run
+  others in parallel. The bridge appends to `.cs/workers.json`; the app starts the
+  session on its 4 s poll (`Workers`, `StudioModel.refreshWorkerRequests`) in a
+  background tab, in its own worktree by default, with `CS_WORKER=1` and
+  `CS_PARENT=<orchestrator tab id>` in its environment. The app asks nothing: the
+  user's OK is Claude Code's own permission prompt for `start_worker`, in the
+  orchestrator's terminal — a modal sheet over the window was one confirmation too
+  many for a call the user was already looking at. Workers cannot start workers, and
+  at most 3 per orchestrator are open at once. Status comes from the hook's state file, compared to
+  `since` (the start or the last `send_to_worker`) so a stale "waiting" is not read as
+  an answer. Messages go in through tmux bracketed paste; a single digit is a key press.
+  The app re-checks every rule itself (worker parents, the limit, stop targets, plan
+  usage ≥ 90 % refuses) because any session can write the queue file. The hook writes
+  `CS_PARENT` into the state file as `parent`, which is how the board labels workers
+  and sums them up on their orchestrator's card. A worker whose tmux session has been
+  missing for two polls in a row (and older than 60 s) is marked `ended`, so the 24 h
+  prune can drop it; one missing poll is not enough, because `Tmux.sessions` answers
+  an empty list for any failure.
+- **Bringing a worktree's work home** (`WorktreeChanges`, "Apply to checkout" in the
+  Changes sheet of a worktree session, `apply_worker_changes` on the bridge — the same
+  git steps twice, because the bridge shares no code): workers never commit, so a
+  branch merge would carry nothing. The changes are read through a TEMPORARY index
+  (`GIT_INDEX_FILE`: `read-tree HEAD`, `add -A`, `diff --cached --binary`) so the
+  worktree's own index is untouched and new and deleted files come along, then
+  `git apply --check` + `git apply` at the checkout's top level — uncommitted, next to
+  whatever the user already had there. Never `--3way`: it implies `--index` and would
+  stage things in the user's checkout. A patch that fails `--check` but passes
+  `--check --reverse` is already in the checkout and is reported as such, not as a
+  conflict. Removing is `worktree remove --force --force` plus `branch -d` (never
+  `-D`: a branch with commits nobody merged is kept and said so), after closing the
+  session that lives in it — the double force because Claude LOCKS the worktree it
+  runs in, and the lock outlives the process. A worker's worktree is created by the
+  app before the session starts, like every worktree session (see Worktree
+  sessions). HEAD is the last commit, so uncommitted edits in the checkout do not
+  reach the worker.
 - **Reading what is running**: `project_runtime` and `read_output` answer for THIS
   project as well as the linked ones — deliberately asymmetric with `read_file`, which
   stays link-only because a session already has Read and Grep over its own tree. It has
@@ -306,9 +359,12 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   Icons are outline SF Symbols at light weight in the tertiary text colour (12–13 pt
   in rows and buttons); filled glyphs only for state (bell, bookmark).
 - **Worktree sessions** (`SessionRecord.worktree`, the checkbox in the "+" popover):
-  a new one starts as `claude --worktree <name>`, which creates
-  `<project>/.claude/worktrees/<name>` on branch `worktree-<name>`. Every later start
-  (reopen, resume) `cd`s into that folder instead, because Claude stores the
+  the app creates `<project>/.claude/worktrees/<name>` on branch `worktree-<name>`
+  from HEAD (`StudioModel.newWorktreeSession` → `WorktreeChanges.create`, off the
+  main thread) and the session starts inside it. Not `claude --worktree`: it branches
+  from origin's default branch, so a session opened on a feature branch saw none of
+  that branch's work. `--worktree` survives only as the fallback for a record whose
+  folder is gone. Every later start (reopen, resume) `cd`s into that folder, because Claude stores the
   transcript under the worktree's path — resuming from the project root finds
   nothing. `StudioModel.workPath(for:)` is what the header, Changes and the PR badge
   read, so a worktree session shows ITS diff and ITS pull request.
@@ -476,7 +532,11 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   record predating the field, and the old guess covers it. `renameSession` carries
   `byUser` for exactly this reason: a title taken from the pane must not claim to
   be a decision. A pane nobody has run Claude in yet reports the hostname;
-  `cleanPaneTitle` refuses that too.
+  `cleanPaneTitle` refuses that too. `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` in the
+  user's own settings switches the title off entirely and every tab stays "Claude N",
+  so the `--settings` layer `LinkAccess` writes for EVERY session (not only linked
+  ones) sets it back to `"0"`: a flag layer outranks the user's settings, and their
+  other terminals keep what they chose.
 - **`SessionRecord` decodes BY HAND**, like `Service` and `ProjectLink` and for the
   identical reason: the synthesized decoder throws on a missing key even where
   there is a default, so adding `saved` would have failed the whole array and

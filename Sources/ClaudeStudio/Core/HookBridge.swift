@@ -127,10 +127,11 @@ enum HookBridge {
     # The project's PATH as well as its name: the island has to reach a window (or
     # open one) from a state file alone, and a name is not something you can open.
     ppath=$(esc "${CS_PROJECT_PATH:-$CLAUDE_PROJECT_DIR}")
+    parent=$(esc "$CS_PARENT")
     ts=$(date +%s)
     tmp="$file.$$.tmp"
-    printf '{"state":"%s","kind":"%s","name":"%s","project":"%s","ppath":"%s","msg":"%s","sid":"%s","ts":%s}' \\
-      "$state" "$kind" "$name" "$project" "$ppath" "$msg" "$sid" "$ts" > "$tmp" 2>/dev/null
+    printf '{"state":"%s","kind":"%s","name":"%s","project":"%s","ppath":"%s","msg":"%s","sid":"%s","parent":"%s","ts":%s}' \\
+      "$state" "$kind" "$name" "$project" "$ppath" "$msg" "$sid" "$parent" "$ts" > "$tmp" 2>/dev/null
     mv -f "$tmp" "$file" 2>/dev/null
     exit 0
     """
@@ -220,6 +221,7 @@ enum HookBridge {
         /// prompt apart from the idle reminder.
         var msg: String?
         var sid: String?
+        var parent: String?
         var ts: Double?
 
         /// Does the hook alone suggest Claude is asking for something?

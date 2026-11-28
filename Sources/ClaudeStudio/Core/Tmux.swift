@@ -285,7 +285,7 @@ enum Tmux {
             parts.append("\(k)=\(Shell.quoted(v))")
         }
         if let inner { parts.append(Shell.quoted(inner)) }
-        return parts.joined(separator: " ")
+        return TmuxServer.waitPrefix(tmux: path ?? "tmux") + parts.joined(separator: " ")
     }
 
     // MARK: - Private

@@ -172,9 +172,9 @@ struct CommandPalette: View {
             model.newTerminal()
         })
         out.append(PaletteItem(id: "new-worktree-session", icon: "arrow.triangle.branch", group: "Action",
-                               title: "New session in a worktree", subtitle: "claude --worktree") {
+                               title: "New session in a worktree", subtitle: "git worktree from the current commit") {
             let suffix = String(UUID().uuidString.prefix(4)).lowercased()
-            model.newSession(worktree: "session-\(suffix)")
+            model.newWorktreeSession(worktree: "session-\(suffix)")
         })
 
         if let tab = model.activeTab {

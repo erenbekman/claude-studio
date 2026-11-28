@@ -24,11 +24,10 @@ import Foundation
 enum LinkAccess {
     /// Written fresh at every session start, so a link added since the last one
     /// takes effect on the next open — what the UI's reopen hint refers to.
-    /// Nil when the project has no writable links.
     static func settingsFile(project: Project, links: [ProjectLink]) -> String? {
         let dirs = links.map(\.path)
-        guard !dirs.isEmpty else { return nil }
-        let payload = ["permissions": ["additionalDirectories": dirs]]
+        var payload: [String: Any] = ["env": ["CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "0"]]
+        if !dirs.isEmpty { payload["permissions"] = ["additionalDirectories": dirs] }
         guard let data = try? JSONSerialization.data(
             withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return nil }
         let file = Paths.linkAccess(project)

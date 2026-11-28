@@ -13,6 +13,11 @@ struct ChangesSheet: View {
     @State private var draft = ""
     @State private var comments: [Comment] = []
     @FocusState private var draftFocused: Bool
+    @State private var busy = false
+    @State private var worktreeNote: String?
+    @State private var applied = false
+    @State private var worktreeGone = false
+    @State private var confirmingRemove = false
 
     struct Comment: Identifiable, Equatable {
         let id = UUID()
@@ -25,6 +30,16 @@ struct ChangesSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let worktreeNote {
+                Text(worktreeNote)
+                    .font(Theme.ui(11.5))
+                    .foregroundStyle(theme.text2)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
             Rectangle().fill(theme.separator.opacity(0.5)).frame(height: 1)
             if loading {
                 placeholder("Reading changes…")
@@ -45,6 +60,14 @@ struct ChangesSheet: View {
         .frame(width: 980, height: 660)
         .background(theme.surface)
         .onAppear(perform: load)
+        .alert("Remove this worktree?", isPresented: $confirmingRemove) {
+            Button("Remove", role: .destructive, action: removeWorktree)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(files.isEmpty
+                 ? "Its session is closed and the folder is deleted."
+                 : "Its session is closed and the folder is deleted. Changes you have not applied to the checkout are lost.")
+        }
         .onChange(of: selected) {
             commentLine = nil
             draft = ""
@@ -69,6 +92,12 @@ struct ChangesSheet: View {
                 .foregroundStyle(theme.text3)
                 .lineLimit(1)
                 .truncationMode(.head)
+            if model.isWorktree(path), !worktreeGone {
+                SmallButton(title: "Apply to checkout", icon: "arrow.down.doc", action: applyToCheckout)
+                    .disabled(busy || applied || files.isEmpty)
+                SmallButton(title: "Remove worktree", icon: "trash") { confirmingRemove = true }
+                    .disabled(busy)
+            }
             IconButton(icon: "arrow.clockwise", help: "Refresh", action: load)
             SmallButton(title: "Done", action: onDismiss)
                 .keyboardShortcut(.cancelAction)
@@ -301,6 +330,30 @@ struct ChangesSheet: View {
             .font(Theme.ui(12.5))
             .foregroundStyle(theme.text3)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func applyToCheckout() {
+        let path = path
+        let root = model.project.path
+        busy = true
+        Task {
+            let outcome = await Task.detached(priority: .userInitiated) {
+                WorktreeChanges.apply(from: path, into: root)
+            }.value
+            worktreeNote = outcome.message
+            if case .failed = outcome {} else if outcome != .nothing { applied = true }
+            busy = false
+        }
+    }
+
+    private func removeWorktree() {
+        busy = true
+        Task {
+            worktreeNote = await model.removeWorktree(path)
+            worktreeGone = !FileManager.default.fileExists(atPath: path)
+            if worktreeGone { files = [] }
+            busy = false
+        }
     }
 
     private func load() {
