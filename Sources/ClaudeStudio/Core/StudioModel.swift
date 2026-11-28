@@ -543,12 +543,17 @@ final class StudioModel: ObservableObject {
         }
     }
 
-    var worktreeSetup: String? { store.config.settings.worktreeSetup.nilIfEmpty }
+    private var worktreeSetupKey: String { "worktreeSetup.\(project.path)" }
+
+    var worktreeSetup: String? { UserDefaults.standard.string(forKey: worktreeSetupKey)?.nilIfEmpty }
 
     func setWorktreeSetup(_ command: String) {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed != store.config.settings.worktreeSetup else { return }
-        store.mutate { $0.settings.worktreeSetup = trimmed }
+        if trimmed.isEmpty {
+            UserDefaults.standard.removeObject(forKey: worktreeSetupKey)
+        } else {
+            UserDefaults.standard.set(trimmed, forKey: worktreeSetupKey)
+        }
     }
 
     private func nextSessionName() -> String {

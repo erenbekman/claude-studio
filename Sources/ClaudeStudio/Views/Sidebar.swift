@@ -1182,7 +1182,7 @@ private struct SessionOpener: View {
                         .background(RoundedRectangle(cornerRadius: 5).fill(theme.field)
                             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(theme.separator)))
                         .onSubmit(create)
-                    Text("Runs once in the new worktree before Claude starts, e.g. cp \"$CS_PROJECT_ROOT/.env\" . && npm install. Saved for this project.")
+                    Text("Runs once in the new worktree before Claude starts, e.g. cp \"$CS_PROJECT_ROOT/.env\" . && npm install. Saved for this project on this Mac.")
                         .font(Theme.ui(10))
                         .foregroundStyle(theme.text3)
                         .fixedSize(horizontal: false, vertical: true)

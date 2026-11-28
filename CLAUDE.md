@@ -387,12 +387,16 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   nothing. `StudioModel.workPath(for:)` is what the header, Changes and the PR badge
   read, so a worktree session shows ITS diff and ITS pull request.
   A fresh worktree has no `.env`, no `node_modules`, nothing gitignored, so the
-  project's `worktreeSetup` (`.cs/settings.json`, the field under the checkbox) runs
+  project's setup command (the field under the checkbox) runs
   ONCE, in the session's own terminal before `exec claude`, with `CS_PROJECT_ROOT`
   pointing at the checkout — visible, because `npm install` is minutes of output
   nobody should wonder about. Only the two paths that just created the folder pass
   it (`newWorktreeSession`, `launchWorker`); a reopen never reruns it. A failing
-  setup prints its exit code and Claude starts anyway.
+  setup prints its exit code and Claude starts anyway. It lives in the user's
+  `UserDefaults` (`worktreeSetup.<project path>`), NEVER in `.cs`: a file in the
+  project can arrive with a clone or be written by any session, and this runs as a
+  shell command with no one looking — a worker's worktree runs it unattended. Only
+  what the user typed into the field may run.
 - **Session header extras**: the PR badge is `gh pr view` in the work path, at most
   once a minute (nil without `gh`, a remote or a PR). Tasks are the last `TodoWrite`
   in the transcript; without one, the last `ExitPlanMode` plan. Context is shown
