@@ -111,6 +111,19 @@ enum WorkerStatus {
         return out
     }
 
+    static func showsChoice(tmux: String) -> Bool {
+        screen(tmux: tmux, lines: 30).components(separatedBy: .newlines).contains { line in
+            var rest = Substring(line.replacingOccurrences(of: "│", with: " "))
+                .drop { $0 == " " || $0 == "\t" }
+            guard let caret = rest.first, "❯›‣>".contains(caret) else { return false }
+            rest = rest.dropFirst().drop { $0 == " " }
+            let digits = rest.prefix { $0.isNumber }
+            guard !digits.isEmpty, digits.count <= 2 else { return false }
+            let after = rest.dropFirst(digits.count)
+            return after.hasPrefix(". ") || after.hasPrefix(") ")
+        }
+    }
+
     static func screen(tmux: String, lines: Int) -> String {
         var rows = Tmux.capture(tmux, lines: lines).components(separatedBy: .newlines)
         while let last = rows.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -359,8 +372,8 @@ func workerTools() -> [MCPServer.Tool] {
             name: "send_to_worker",
             title: "Send a message to a worker",
             description: "Types a message into a worker and submits it: an answer to its "
-                + "question or a follow-up task. A single digit is pressed as a key "
-                + "instead, to pick an option in a numbered prompt.",
+                + "question or a follow-up task. While a numbered prompt "
+                + "is on screen, a single digit is pressed as a key to pick that option.",
             inputSchema: ["type": "object",
                           "properties": [
                               "name": ["type": "string", "description": "Worker name."],
@@ -380,7 +393,7 @@ func workerTools() -> [MCPServer.Tool] {
                 throw MCPServer.ToolError("\(name) is not running.")
             }
 
-            if text.count == 1, text.first?.isNumber == true {
+            if text.count == 1, text.first?.isNumber == true, WorkerStatus.showsChoice(tmux: tmux) {
                 _ = Tmux.run(["send-keys", "-t", tmux, text])
             } else {
                 let buffer = "cs-worker-\(id.prefix(8))"

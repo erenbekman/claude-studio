@@ -280,7 +280,8 @@ enum Tmux {
     /// pty. Passing a size here meant tmux drew one frame at that geometry before
     /// the client corrected it, and a TUI painted during that frame stayed garbled
     /// until something resized it.
-    static func attachCommand(session: String, env: [String: String], inner: String?) -> String {
+    static func attachCommand(session: String, env: [String: String], inner: String?,
+                              options: [String: String] = [:]) -> String {
         var parts = [
             "exec", Shell.quoted(path ?? "tmux"),
             "-S", Shell.quoted(socketPath),
@@ -293,6 +294,9 @@ enum Tmux {
             parts.append("\(k)=\(Shell.quoted(v))")
         }
         if let inner { parts.append(Shell.quoted(inner)) }
+        for (k, v) in options.sorted(by: { $0.key < $1.key }) {
+            parts += ["\\;", "set-option", "-t", Shell.quoted(session), Shell.quoted(k), Shell.quoted(v)]
+        }
         return TmuxServer.waitPrefix(tmux: path ?? "tmux") + parts.joined(separator: " ")
     }
 

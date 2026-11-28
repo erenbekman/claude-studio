@@ -344,10 +344,14 @@ final class TerminalEngine: NSObject, ObservableObject, LocalProcessTerminalView
         }
         let inner = "cd \(Shell.quoted(directory)) && exec \(claudeCommand)"
 
+        var tags = ["@cs_project": project.shortID, "@cs_title": title,
+                    "@cs_used": String(Int(Date().timeIntervalSince1970))]
+        if let sid = resumeSID { tags["@cs_sid"] = sid }
+
         let wrapped: String
         if Tmux.isAvailable {
             v.tmuxSession = session
-            wrapped = Tmux.attachCommand(session: session, env: hookEnv, inner: inner)
+            wrapped = Tmux.attachCommand(session: session, env: hookEnv, inner: inner, options: tags)
         } else {
             // Without tmux, a plain non-persistent spawn — the app still works.
             //
@@ -362,23 +366,6 @@ final class TerminalEngine: NSObject, ObservableObject, LocalProcessTerminalView
                        environment: env, execName: nil)
         after(1.0) { [weak self] in self?.starting.remove(key) }
         settleGeometry(key: key, session: Tmux.isAvailable ? session : nil)
-
-        if Tmux.isAvailable {
-            // Off the main thread and in one call. Four synchronous `tmux` processes
-            // fired on the main thread 0.6 s into opening a tab is exactly the stall
-            // you feel when opening or closing sessions quickly.
-            let shortID = project.shortID
-            let used = String(Int(Date().timeIntervalSince1970))
-            var options = ["@cs_project": shortID, "@cs_title": title, "@cs_used": used]
-            // Tag the session with the conversation id so a session adopted on
-            // another launch can still be resumed.
-            if let sid = resumeSID { options["@cs_sid"] = sid }
-            let tags = options
-            Task.detached(priority: .utility) {
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                Tmux.setOptions(session, tags)
-            }
-        }
 
         // With auto-run off the prompt is typed into the box but not sent — the
         // user reviews and submits it. A resumed conversation gets the same
@@ -418,7 +405,9 @@ final class TerminalEngine: NSObject, ObservableObject, LocalProcessTerminalView
         let wrapped: String
         if Tmux.isAvailable {
             v.tmuxSession = session
-            wrapped = Tmux.attachCommand(session: session, env: [:], inner: inner)
+            wrapped = Tmux.attachCommand(session: session, env: [:], inner: inner,
+                                         options: ["@cs_project": project.shortID, "@cs_title": title,
+                                                   "@cs_kind": "shell"])
         } else {
             wrapped = inner
         }
@@ -426,14 +415,6 @@ final class TerminalEngine: NSObject, ObservableObject, LocalProcessTerminalView
                        environment: env, execName: nil)
         after(1.0) { [weak self] in self?.starting.remove(key) }
         settleGeometry(key: key, session: Tmux.isAvailable ? session : nil)
-        if Tmux.isAvailable {
-            let tags = ["@cs_project": project.shortID, "@cs_title": title,
-                        "@cs_kind": "shell"]
-            Task.detached(priority: .utility) {
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                Tmux.setOptions(session, tags)
-            }
-        }
     }
 
     /// Makes the child agree with the view about the terminal size.
@@ -548,13 +529,9 @@ final class TerminalEngine: NSObject, ObservableObject, LocalProcessTerminalView
             // thing you need to see why it failed — is gone.
             let keepAlive = "\(Shell.quoted(Tmux.path ?? "tmux")) set-option remain-on-exit on 2>/dev/null; "
             let inner = keepAlive + "cd \(Shell.quoted(cwd)) && \(service.command)"
-            wrapped = Tmux.attachCommand(session: session, env: [:], inner: inner)
-            let tags = ["@cs_project": project.shortID, "@cs_title": service.name,
-                        "@cs_kind": "service"]
-            Task.detached(priority: .utility) {
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                Tmux.setOptions(session, tags)
-            }
+            wrapped = Tmux.attachCommand(session: session, env: [:], inner: inner,
+                                         options: ["@cs_project": project.shortID, "@cs_title": service.name,
+                                                   "@cs_kind": "service"])
         } else {
             wrapped = "stty cols \(cols) rows \(rows) 2>/dev/null; "
                 + "cd \(Shell.quoted(cwd)) && \(service.command)"

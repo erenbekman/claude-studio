@@ -231,7 +231,9 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   many for a call the user was already looking at. Workers cannot start workers, and
   at most 3 per orchestrator are open at once. Status comes from the hook's state file, compared to
   `since` (the start or the last `send_to_worker`) so a stale "waiting" is not read as
-  an answer. Messages go in through tmux bracketed paste; a single digit is a key press.
+  an answer. Messages go in through tmux bracketed paste; a single digit is a key press
+  only while a SELECTED numbered option is on screen — otherwise "7" sat typed in the
+  input box with no Enter, the answer to a question asked in prose.
   The app re-checks every rule itself (worker parents, the limit, stop targets, plan
   usage ≥ 90 % refuses) because any session can write the queue file. A stop is
   checked against the TARGET's tmux environment (`CS_PARENT`, set by the app with
@@ -780,6 +782,13 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   Claude's `session_id` is captured from the hook, and reopening only passes
   `--resume` when `ClaudeTranscripts.exists` confirms the transcript — otherwise
   Claude prints "No session found" and exits.
+- **Tags ride on `new-session`**: `@cs_project`, `@cs_title` and friends are chained
+  onto the attach command (`new-session … \; set-option …`, `attachCommand`'s
+  `options`), never set from outside afterwards. They used to be written 0.6 s
+  later, and a login shell plus the wait for the server can take longer than that:
+  the `set-option` then hit a session that did not exist yet, failed silently, and
+  the session was never tagged — invisible to `liveSessions`, so a worker that was
+  sitting there answering was marked `ended` a minute later.
 - **Closing order**: release the tab and terminal view first, then kill the tmux
   session. The reverse order prints "no server running / exited" on screen.
 - **SwiftTerm**: terminal views belong to `TerminalEngine`; the view layer only hosts
