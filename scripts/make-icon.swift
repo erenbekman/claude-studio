@@ -19,8 +19,8 @@ func color(_ hex: UInt32) -> NSColor {
 
 let cream = color(0xF6F0E6)
 let ink = color(0x2A1F1A)
-let blush = color(0xE8C9C0)
 let gold = color(0xC9A961)
+let claude = color(0xD97757)
 
 func draw(_ px: Int) -> NSImage {
     let size = CGFloat(px)
@@ -43,20 +43,23 @@ func draw(_ px: Int) -> NSImage {
     ink.setFill()
     card.fill()
 
-    // Prompt chevron  ›
-    let chevron = NSBezierPath()
-    chevron.move(to: NSPoint(x: 344 * scale, y: 570 * scale))
-    chevron.line(to: NSPoint(x: 436 * scale, y: 496 * scale))
-    chevron.line(to: NSPoint(x: 344 * scale, y: 422 * scale))
-    chevron.lineWidth = 46 * scale
-    chevron.lineCapStyle = .round
-    chevron.lineJoinStyle = .round
-    blush.setStroke()
-    chevron.stroke()
+    let center = NSPoint(x: 392 * scale, y: 512 * scale)
+    let rays: [CGFloat] = [118, 96, 112, 90, 120, 94, 108, 92, 116, 98, 110, 88]
+    let star = NSBezierPath()
+    for (index, length) in rays.enumerated() {
+        let angle = CGFloat(index) * .pi * 2 / CGFloat(rays.count) + .pi / 2
+        star.move(to: center)
+        star.line(to: NSPoint(x: center.x + cos(angle) * length * scale,
+                              y: center.y + sin(angle) * length * scale))
+    }
+    star.lineWidth = 30 * scale
+    star.lineCapStyle = .round
+    claude.setStroke()
+    star.stroke()
 
     // Caret line.
-    let caret = NSBezierPath(roundedRect: NSRect(x: 486 * scale, y: 400 * scale,
-                                                 width: 200 * scale, height: 44 * scale),
+    let caret = NSBezierPath(roundedRect: NSRect(x: 552 * scale, y: 400 * scale,
+                                                 width: 170 * scale, height: 44 * scale),
                              xRadius: 22 * scale, yRadius: 22 * scale)
     gold.setFill()
     caret.fill()
