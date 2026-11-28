@@ -597,11 +597,6 @@ final class StudioModel: ObservableObject {
         }
     }
 
-    /// Every conversation Claude Code recorded for this project, newest first.
-    func claudeTranscripts() -> [ClaudeTranscripts.Transcript] {
-        ClaudeTranscripts.list(projectPath: project.path)
-    }
-
     /// Resumes a conversation straight from Claude's own transcript.
     ///
     /// If a record already carries that `session_id` it is simply reopened, so the
@@ -969,9 +964,20 @@ final class StudioModel: ObservableObject {
             refuseWorker(request, "That session is not a running worker of this session.")
             return
         }
-        if let record = store.session(tmux: tmux) { closeSession(record) }
-        Workers.update(request.id, in: project) { $0.status = .done }
-        Workers.update(worker.id, in: project) { $0.status = .stopped }
+        guard launchingWorkers.insert(request.id).inserted else { return }
+        Task {
+            defer { launchingWorkers.remove(request.id) }
+            let parent = await Task.detached(priority: .userInitiated) {
+                Tmux.environment(tmux, "CS_PARENT")
+            }.value
+            guard parent == request.parent else {
+                refuseWorker(request, "That session was not started as a worker of this session.")
+                return
+            }
+            if let record = store.session(tmux: tmux) { closeSession(record) }
+            Workers.update(request.id, in: project) { $0.status = .done }
+            Workers.update(worker.id, in: project) { $0.status = .stopped }
+        }
     }
 
     /// Carries out the service start/stop a session asked for through the bridge.

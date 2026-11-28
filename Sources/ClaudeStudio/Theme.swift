@@ -36,6 +36,7 @@ enum Theme {
     static let warning     = Color(red: 0.847, green: 0.635, blue: 0.176)
     static let danger      = Color(red: 0.898, green: 0.353, blue: 0.310)
     static let idle        = Color(nsColor: .tertiaryLabelColor)
+    static let mascot      = Color(red: 0.984, green: 0.933, blue: 0.894)
 
     // MARK: - Terminal
 
@@ -389,6 +390,7 @@ struct HoverRow<Content: View>: View {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(selected ? theme.selection : (hovering ? theme.hover : .clear))
             )
+            .animation(.easeOut(duration: 0.12), value: hovering)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }

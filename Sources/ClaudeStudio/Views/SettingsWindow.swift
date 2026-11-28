@@ -41,6 +41,7 @@ struct SettingsView: View {
     @State private var showToken = false
     @State private var copied = false
     @State private var installSheet = false
+    @State private var confirmServerRemoval = false
     @State private var devices: [PushDevice] = []
 
     private enum Section: String, CaseIterable, Identifiable {
@@ -307,11 +308,28 @@ struct SettingsView: View {
                       isOn: Binding(get: { settings.islandEnabled },
                                     set: { settings.islandEnabled = $0; Island.shared.sync(force: true) }))
 
-            infoRow("Persistence",
-                    note: "Sessions live in tmux and outlive the app. Closing one keeps its record, so it reopens under the same name with the same conversation.",
-                    last: true)
+            toggleRow("Keep sessions running after quit",
+                      note: "Sessions live in tmux, run by a background agent (com.claudestudio.tmux), so quitting or updating the app leaves them running. Turning this off removes the agent and ends every open session.",
+                      isOn: Binding(get: { settings.keepServer },
+                                    set: { wanted in
+                                        if wanted {
+                                            settings.keepServer = true
+                                            Task.detached { TmuxServer.ensureRunning() }
+                                        } else {
+                                            confirmServerRemoval = true
+                                        }
+                                    }),
+                      last: true)
         }
         .background(card)
+        .confirmationDialog("End every open session?", isPresented: $confirmServerRemoval) {
+            Button("Remove agent and end sessions", role: .destructive) {
+                settings.keepServer = false
+                Task.detached { TmuxServer.remove() }
+            }
+        } message: {
+            Text("The background agent owns the tmux server. Removing it stops every running Claude session, service and terminal. Their records stay, so they can be reopened.")
+        }
     }
 
     // MARK: - Phone

@@ -84,6 +84,14 @@ enum Tmux {
         _ = run(["kill-session", "-t", name])
     }
 
+    static func environment(_ session: String, _ key: String) -> String? {
+        let r = run(["show-environment", "-t", session, key])
+        guard r.status == 0 else { return nil }
+        let line = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard line.hasPrefix(key + "=") else { return nil }
+        return String(line.dropFirst(key.count + 1))
+    }
+
     static func setOption(_ session: String, _ key: String, _ value: String) {
         _ = run(["set-option", "-t", session, key, value])
     }

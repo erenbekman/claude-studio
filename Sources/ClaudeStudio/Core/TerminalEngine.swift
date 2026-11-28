@@ -73,7 +73,7 @@ final class StudioTerminalView: LocalProcessTerminalView {
         var paths: [String] = []
 
         if let urls = board.readObjects(forClasses: [NSURL.self]) as? [URL] {
-            paths = urls.compactMap { $0.isFileURL ? $0.path : nil }
+            paths = urls.compactMap { $0.isFileURL ? Self.keepingTemporary($0) : nil }
         }
 
         if paths.isEmpty, let data = board.data(forType: .png) ?? board.data(forType: .tiff) {
@@ -99,6 +99,18 @@ final class StudioTerminalView: LocalProcessTerminalView {
             out.append(character)
         }
         return out
+    }
+
+    private static func keepingTemporary(_ url: URL) -> String {
+        let path = url.resolvingSymlinksInPath().path
+        let temporary = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
+        guard path.hasPrefix(temporary) || path.contains("/TemporaryItems/") else { return url.path }
+        let dir = Paths.appSupport.appendingPathComponent("dropped", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let stamp = Int(Date().timeIntervalSince1970)
+        let copy = dir.appendingPathComponent("\(stamp)-\(url.lastPathComponent)")
+        do { try FileManager.default.copyItem(at: url, to: copy) } catch { return url.path }
+        return copy.path
     }
 
     private static func writeDroppedImage(_ data: Data) -> String? {

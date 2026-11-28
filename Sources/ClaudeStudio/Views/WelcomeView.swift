@@ -11,6 +11,7 @@ struct WelcomeView: View {
     @State private var sessionCounts: [String: Int] = [:]
     @State private var colors: [String: Color] = [:]
     @State private var highlighted = 0
+    @State private var columnHeight: CGFloat = 0
     @FocusState private var searchFocused: Bool
 
     private var filtered: [Project] {
@@ -43,14 +44,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer().frame(height: 56)
 
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Theme.accent.opacity(0.16))
-                .overlay(
-                    Image(systemName: "asterisk")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                )
-                .frame(width: 38, height: 38)
+            Mascot(size: 56)
 
             Text("Claude Studio")
                 .font(Theme.ui(20, .semibold))
@@ -90,7 +84,7 @@ struct WelcomeView: View {
                 .font(Theme.ui(11))
                 .foregroundStyle(Theme.text3.opacity(0.7))
                 .padding(.top, 3)
-                .padding(.bottom, 22)
+                .padding(.bottom, 30)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,6 +109,11 @@ struct WelcomeView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    private var topInset: CGFloat {
+        let content = 90 + CGFloat(max(filtered.count, 1)) * 52
+        return max(56, min(columnHeight * 0.22, (columnHeight - content) / 2))
     }
 
     private var recentsColumn: some View {
@@ -151,15 +150,17 @@ struct WelcomeView: View {
                             row(project, index: index)
                         }
                     }
-                    .padding(.horizontal, -6)
                     .padding(.bottom, 24)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(.horizontal, -6)
             }
         }
         .frame(maxWidth: 640)
         .padding(.horizontal, 40)
-        .padding(.top, 60)
+        .padding(.top, topInset)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { columnHeight = $0 }
         .onChange(of: query) { highlighted = 0 }
         .onKeyPress(.downArrow) {
             highlighted = min(filtered.count - 1, highlighted + 1)

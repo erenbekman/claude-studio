@@ -79,7 +79,8 @@ Sources/ClaudeStudio/
                            # Sheets, SettingsWindow, CommandPalette, Markdown, TerminalHost,
                            # ChangesSheet, ConversationsSheet, ProjectSwitcher, FindSheet,
                            # SessionBoard (⌘B: every project's sessions by state, above the tabs),
-                           # Island (the panel above every app, owned by no window)
+                           # Island (the panel above every app, owned by no window),
+                           # Mascot (the app icon's mosaic, animated, on the welcome screen)
 
 Sources/StudioBridge/       # second executable: the MCP server the app registers with
                             # Claude. No SwiftTerm, no SwiftUI. It duplicates a trimmed
@@ -114,7 +115,9 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   SERVER's environment — a bare launchd PATH would leave `claude` unfindable.
   `KeepAlive` brings it back after a `kill-server`. Never `bootout` it from the app:
   that kills the server and every session with it; a changed plist waits for the
-  next load. `attachCommand` waits up to 3 s for the server to answer before
+  next load. The one exception is the user turning off "Keep sessions running
+  after quit" (Settings → Sessions, `session.keepServer`), behind a confirmation
+  that says every session ends. `attachCommand` waits up to 3 s for the server to answer before
   `new-session`, or a terminal opened at launch would start its own server inside
   the app again. While an in-app server is still alive (the first launch after
   this shipped) the agent's `tmux -D` finds it, exits, and retries every 10 s until
@@ -230,7 +233,10 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   `since` (the start or the last `send_to_worker`) so a stale "waiting" is not read as
   an answer. Messages go in through tmux bracketed paste; a single digit is a key press.
   The app re-checks every rule itself (worker parents, the limit, stop targets, plan
-  usage ≥ 90 % refuses) because any session can write the queue file. The hook writes
+  usage ≥ 90 % refuses) because any session can write the queue file. A stop is
+  checked against the TARGET's tmux environment (`CS_PARENT`, set by the app with
+  `new-session -e`), not only against the queue file — a forged entry could name any
+  session as a worker. tmux, not memory, so it still holds after a relaunch. The hook writes
   `CS_PARENT` into the state file as `parent`, which is how the board labels workers
   and sums them up on their orchestrator's card. A worker whose tmux session has been
   missing for two polls in a row (and older than 60 s) is marked `ended`, so the 24 h
@@ -391,6 +397,11 @@ Bridge/                     # cs-bridge: phone access over a private mesh. Shipp
   to all open terminals through `AppSettings.terminalAppearanceChanged`.
 - **Paste (⌘V)**: file URLs on the clipboard are typed as escaped paths; image data
   with no text is written to `dropped/` and typed as its path, same as a drop.
+- **Drops from a temporary folder are copied**: a screenshot's floating thumbnail
+  drags a file out of `$TMPDIR/TemporaryItems/NSIRD_screencaptureui_*`, which macOS
+  deletes when the thumbnail goes away and lets only the drop TARGET read — Claude,
+  under the tmux server, got `Operation not permitted`. Such a file is copied into
+  `dropped/` first and that path is typed.
 - **Polling costs**: the session header refresh (2.5 s) is skipped while the app is
   not active; the transcript tail is re-read only when its size or mtime changed
   (`SessionDetails.transcriptStamp`); the header's git summary counts lines of at

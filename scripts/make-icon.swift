@@ -1,8 +1,6 @@
 #!/usr/bin/env swift
 import AppKit
 
-// App icon: light plate, dark "editor" card, an accent prompt chevron.
-
 let sizes: [(name: String, px: Int)] = [
     ("icon_16x16", 16), ("icon_16x16@2x", 32),
     ("icon_32x32", 32), ("icon_32x32@2x", 64),
@@ -17,10 +15,23 @@ func color(_ hex: UInt32) -> NSColor {
             blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
 }
 
-let cream = color(0xF6F0E6)
-let ink = color(0x2A1F1A)
-let gold = color(0xC9A961)
-let claude = color(0xD97757)
+let plateColor = color(0xD97757)
+let mascotColor = color(0xFBEEE4)
+
+let cells: [(x: Int, y: Int)] = (0..<9).flatMap { x in (0..<6).map { (x, $0) } }
+    + [(-1, 2), (-1, 3), (9, 2), (9, 3)]
+    + [0, 2, 6, 8].flatMap { x in [(x, 6), (x, 7)] }
+let eyes: Set<Int> = [1 * 100 + 2, 7 * 100 + 2]
+
+func mascot(center: NSPoint, unit u: CGFloat, gap: CGFloat) {
+    let left = center.x - 11 * u / 2 + u
+    let top = center.y + 8 * u / 2
+    mascotColor.setFill()
+    for (x, y) in cells where !eyes.contains(x * 100 + y) {
+        NSRect(x: left + CGFloat(x) * u + gap / 2, y: top - CGFloat(y + 1) * u + gap / 2,
+               width: u - gap, height: u - gap).fill()
+    }
+}
 
 func draw(_ px: Int) -> NSImage {
     let size = CGFloat(px)
@@ -28,41 +39,12 @@ func draw(_ px: Int) -> NSImage {
     image.lockFocus()
 
     let scale = size / 1024
-
-    // Rounded plate (macOS icon silhouette).
     let plate = NSBezierPath(roundedRect: NSRect(x: 100 * scale, y: 100 * scale,
                                                  width: 824 * scale, height: 824 * scale),
                              xRadius: 185 * scale, yRadius: 185 * scale)
-    cream.setFill()
+    plateColor.setFill()
     plate.fill()
-
-    // Dark editor card.
-    let card = NSBezierPath(roundedRect: NSRect(x: 214 * scale, y: 306 * scale,
-                                                width: 596 * scale, height: 412 * scale),
-                            xRadius: 64 * scale, yRadius: 64 * scale)
-    ink.setFill()
-    card.fill()
-
-    let center = NSPoint(x: 392 * scale, y: 512 * scale)
-    let rays: [CGFloat] = [118, 96, 112, 90, 120, 94, 108, 92, 116, 98, 110, 88]
-    let star = NSBezierPath()
-    for (index, length) in rays.enumerated() {
-        let angle = CGFloat(index) * .pi * 2 / CGFloat(rays.count) + .pi / 2
-        star.move(to: center)
-        star.line(to: NSPoint(x: center.x + cos(angle) * length * scale,
-                              y: center.y + sin(angle) * length * scale))
-    }
-    star.lineWidth = 30 * scale
-    star.lineCapStyle = .round
-    claude.setStroke()
-    star.stroke()
-
-    // Caret line.
-    let caret = NSBezierPath(roundedRect: NSRect(x: 552 * scale, y: 400 * scale,
-                                                 width: 170 * scale, height: 44 * scale),
-                             xRadius: 22 * scale, yRadius: 22 * scale)
-    gold.setFill()
-    caret.fill()
+    mascot(center: NSPoint(x: 512 * scale, y: 512 * scale), unit: 60 * scale, gap: 9 * scale)
 
     image.unlockFocus()
     return image

@@ -8,8 +8,17 @@ enum TmuxServer {
 
     static var isInstalled: Bool { FileManager.default.fileExists(atPath: plistFile.path) }
 
+    static let wantedKey = "session.keepServer"
+
+    static var isWanted: Bool { UserDefaults.standard.object(forKey: wantedKey) as? Bool ?? true }
+
+    static func remove() {
+        Shell.run("/bin/launchctl", ["bootout", "gui/\(getuid())/\(label)"])
+        try? FileManager.default.removeItem(at: plistFile)
+    }
+
     static func ensureRunning() {
-        guard let tmux = Tmux.path else { return }
+        guard isWanted, let tmux = Tmux.path else { return }
         Paths.ensure(Paths.launchAgentsDir)
         let server = [tmux, "-D", "-S", Tmux.socketPath, "-f", Paths.tmuxConfig.path]
             .map(Shell.quoted).joined(separator: " ")

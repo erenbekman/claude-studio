@@ -58,6 +58,7 @@ final class AppSettings: ObservableObject {
     }
     /// Reattach to the most recent session when a project opens.
     @AppStorage("session.autoAttach")  var autoAttachLastSession = true
+    @AppStorage(TmuxServer.wantedKey)  var keepServer = true
     /// The island at the top of the screen: every project's sessions in one place,
     /// above whatever you are working in.
     @AppStorage("island.enabled")      var islandEnabled = true
